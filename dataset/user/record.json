@@ -1,0 +1,32 @@
+{
+    "total_games": 5,
+    "wins": 2,
+    "losses": 3,
+    "history": [
+        {
+            "date": "2026-05-26 17:20:18",
+            "result": "WIN",
+            "score": "3-1"
+        },
+        {
+            "date": "2026-05-26 17:20:52",
+            "result": "LOSE",
+            "score": "2-3"
+        },
+        {
+            "date": "2026-05-26 17:25:34",
+            "result": "LOSE",
+            "score": "0-3"
+        },
+        {
+            "date": "2026-05-26 17:32:34",
+            "result": "LOSE",
+            "score": "2-3"
+        },
+        {
+            "date": "2026-05-26 17:37:42",
+            "result": "WIN",
+            "score": "3-0"
+        }
+    ]
+}

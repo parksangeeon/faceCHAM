@@ -104,29 +104,56 @@ def register_user():
     print()
     print("===== 신규 얼굴 등록을 시작합니다 =====")
 
+    cap = cv.VideoCapture(0)
+
+    if not cap.isOpened():
+        print("카메라를 열 수 없습니다.")
+        return False
+
+    try:
+        landmarker = create_face_landmarker()
+    except Exception as e:
+        print("FaceLandmarker 생성 실패")
+        print(e)
+        cap.release()
+        return False
+
     print()
-    print("[1/3] 정면을 3초간 바라봐주세요.")
-    front_feature = capture_face_samples("front", seconds=3)
+    print("[1/3] 정면을 5초간 바라봐주세요.")
+    front_feature = capture_face_samples_with_camera(cap, landmarker, "front", seconds=5)
 
     if front_feature is None:
         print("정면 얼굴 등록 실패")
+        landmarker.close()
+        cap.release()
+        cv.destroyAllWindows()
         return False
 
     print()
-    print("[2/3] 왼쪽을 3초간 바라봐주세요.")
-    left_feature = capture_face_samples("left", seconds=3)
+    print("[2/3] 왼쪽을 5초간 바라봐주세요.")
+    left_feature = capture_face_samples_with_camera(cap, landmarker, "left", seconds=5)
 
     if left_feature is None:
         print("왼쪽 얼굴 등록 실패")
+        landmarker.close()
+        cap.release()
+        cv.destroyAllWindows()
         return False
 
     print()
-    print("[3/3] 오른쪽을 3초간 바라봐주세요.")
-    right_feature = capture_face_samples("right", seconds=3)
+    print("[3/3] 오른쪽을 5초간 바라봐주세요.")
+    right_feature = capture_face_samples_with_camera(cap, landmarker, "right", seconds=5)
 
     if right_feature is None:
         print("오른쪽 얼굴 등록 실패")
+        landmarker.close()
+        cap.release()
+        cv.destroyAllWindows()
         return False
+
+    landmarker.close()
+    cap.release()
+    cv.destroyAllWindows()
 
     save_profile(front_feature, left_feature, right_feature)
 
@@ -411,7 +438,7 @@ def play_one_round(landmarker, cap, round_num, player_score, computer_score):
         # ready 단계
         # -----------------------------
         if phase == "ready":
-            remaining = max(0, 2.0 - elapsed)
+            remaining = max(0, 5.0 - elapsed)
 
             cv.putText(
                 frame,
@@ -435,7 +462,7 @@ def play_one_round(landmarker, cap, round_num, player_score, computer_score):
                 cv.LINE_AA,
             )
 
-            if elapsed >= 2.0:
+            if elapsed >= 5.0:
                 phase = "cham"
                 phase_start = time.time()
 
@@ -465,8 +492,8 @@ def play_one_round(landmarker, cap, round_num, player_score, computer_score):
                 cv.LINE_AA,
             )
 
-            # 방향 공개 후 0.8초 뒤 현재 방향으로 판정
-            if elapsed >= 0.8:
+            # 방향 공개 후 1.0초 뒤 현재 방향으로 판정
+            if elapsed >= 1.0:
                 if user_direction == "NO_FACE" or user_direction == "FRONT":
                     round_result = "DRAW"
                 elif user_direction == computer_direction:
@@ -505,6 +532,127 @@ def draw_selected_landmarks(frame, face_landmarks):
             1,
             cv.LINE_AA,
         )
+def capture_face_samples_with_camera(cap, landmarker, direction_name="front", seconds=3):
+    """
+    전달받은 카메라와 landmarker를 사용하여 지정한 시간 동안 얼굴 landmark를 수집하고,
+    feature들의 평균값을 반환한다.
+    """
+    features = []
+    start_time = time.time()
+
+    print(f"{direction_name} 얼굴 수집 시작")
+    print(f"{seconds}초 동안 카메라를 바라봐주세요.")
+
+    while True:
+        ret, frame = cap.read()
+
+        if not ret:
+            print("프레임을 읽을 수 없습니다.")
+            break
+
+        frame = cv.flip(frame, 1)
+
+        elapsed = time.time() - start_time
+        remaining = max(0, seconds - elapsed)
+
+        rgb_frame = cv.cvtColor(frame, cv.COLOR_BGR2RGB)
+
+        mp_image = mp.Image(
+            image_format=mp.ImageFormat.SRGB,
+            data=rgb_frame,
+        )
+
+        timestamp_ms = int(time.time() * 1000)
+        result = landmarker.detect_for_video(mp_image, timestamp_ms)
+
+        if result.face_landmarks:
+            face_landmarks = result.face_landmarks[0]
+
+            draw_selected_landmarks(frame, face_landmarks)
+
+            feature = extract_face_feature(face_landmarks, frame.shape)
+
+            if feature is not None:
+                features.append(feature)
+
+            cv.putText(
+                frame,
+                "Face detected",
+                (20, 40),
+                cv.FONT_HERSHEY_SIMPLEX,
+                1.0,
+                (0, 255, 0),
+                2,
+                cv.LINE_AA,
+            )
+        else:
+            cv.putText(
+                frame,
+                "No face",
+                (20, 40),
+                cv.FONT_HERSHEY_SIMPLEX,
+                1.0,
+                (0, 0, 255),
+                2,
+                cv.LINE_AA,
+            )
+
+        cv.putText(
+            frame,
+            f"Look {direction_name.upper()}",
+            (20, 90),
+            cv.FONT_HERSHEY_SIMPLEX,
+            1.0,
+            (255, 255, 255),
+            2,
+            cv.LINE_AA,
+        )
+
+        cv.putText(
+            frame,
+            f"Time: {remaining:.1f}",
+            (20, 140),
+            cv.FONT_HERSHEY_SIMPLEX,
+            1.0,
+            (0, 255, 255),
+            2,
+            cv.LINE_AA,
+        )
+
+        cv.putText(
+            frame,
+            f"Samples: {len(features)}",
+            (20, 190),
+            cv.FONT_HERSHEY_SIMPLEX,
+            0.9,
+            (255, 255, 0),
+            2,
+            cv.LINE_AA,
+        )
+
+        cv.imshow("Face Capture", frame)
+
+        key = cv.waitKey(1) & 0xFF
+        if key == 27:
+            print("수집을 취소했습니다.")
+            return None
+
+        if elapsed >= seconds:
+            break
+
+    if len(features) == 0:
+        print("수집된 얼굴 feature가 없습니다.")
+        return None
+
+    avg_feature = np.mean(features, axis=0)
+
+    print(f"수집된 feature 개수: {len(features)}")
+    print("평균 feature:")
+    print(avg_feature)
+
+    return avg_feature
+
+
 def capture_face_samples(direction_name="front", seconds=3):
     """
     지정한 시간 동안 얼굴 landmark를 수집하고,
@@ -729,7 +877,7 @@ def main():
         success = register_user()
 
         if success:
-            print("등록 완료. 다음 단계에서 게임을 시작합니다.")
+            print("등록 완료. 게임을 시작하려면 다시 실행해주세요.")
         else:
             print("등록 실패")
         return
@@ -743,7 +891,11 @@ def main():
         print("인증 성공!")
         print("등록된 사용자입니다.")
         final_result = start_game()
-        print("게임 결과:", final_result)
+        
+        if final_result is not None:
+            final_result_str, player_score, computer_score = final_result
+            print("게임 결과:", final_result_str)
+            add_game_record(final_result_str, player_score, computer_score)
     else:
         print()
         print("등록된 사용자와 다릅니다.")
@@ -752,14 +904,7 @@ def main():
         success = register_user()
 
         if success:
-            print("등록 완료. 게임을 시작합니다.")
-            game_result = start_game()
-
-            if game_result is not None:
-                final_result, player_score, computer_score = game_result
-                print("게임 결과:", final_result)
-                add_game_record(final_result, player_score, computer_score)
-            print("게임 결과:", final_result)
+            print("등록 완료. 게임을 시작하려면 다시 실행해주세요.")
         else:
             print("등록 실패")
 
